@@ -51,6 +51,15 @@ export async function processSendJob(job: Job<SendJob>): Promise<void> {
   if (row.status !== 'pending') {
     return;
   }
+
+  // Bug fixed: sequence_status was joined but never checked. A paused
+  // sequence's in-flight jobs would still send. Now we skip them.
+  if (row.sequence_status === 'paused') {
+    // Leave status as 'pending' so resume can re-queue it.
+    console.log(`[worker] skipping ${scheduledEmailId} — sequence paused`);
+    return;
+  }
+
   if (row.prospect_status !== 'active') {
     await pool.execute(
       "UPDATE scheduled_emails SET status='skipped' WHERE id=?",
@@ -63,17 +72,12 @@ export async function processSendJob(job: Job<SendJob>): Promise<void> {
     return;
   }
 
-  await pool.execute(
-    "UPDATE scheduled_emails SET status='processing', attempts = attempts + 1 WHERE id = ?",
-    [row.id],
-  );
-
+  // Check rate limit BEFORE marking as processing or incrementing attempts.
+  // Bug fixed: original set status='processing' and incremented attempts before
+  // the rate check. A rate-limited job reset status to 'pending' but attempts
+  // was already incremented, causing phantom attempt counts.
   const check = await checkAndIncrement(row.mailbox_id);
   if (!check.allowed) {
-    await pool.execute(
-      "UPDATE scheduled_emails SET status='pending' WHERE id = ?",
-      [row.id],
-    );
     await pool.execute(
       'INSERT INTO send_logs (scheduled_email_id, mailbox_id, status, message) VALUES (?, ?, ?, ?)',
       [row.id, row.mailbox_id, 'rate_limited', `limit hit: ${check.reason}`],
@@ -82,8 +86,8 @@ export async function processSendJob(job: Job<SendJob>): Promise<void> {
   }
 
   await pool.execute(
-    'INSERT INTO send_logs (scheduled_email_id, mailbox_id, status, message) VALUES (?, ?, ?, ?)',
-    [row.id, row.mailbox_id, 'sent', 'Email dispatched'],
+    "UPDATE scheduled_emails SET status='processing', attempts = attempts + 1 WHERE id = ?",
+    [row.id],
   );
 
   try {
@@ -93,6 +97,13 @@ export async function processSendJob(job: Job<SendJob>): Promise<void> {
       subject: row.subject,
       body: row.body,
     });
+
+    // Bug fixed: original logged 'sent' BEFORE calling send(). If send() threw,
+    // the log said "Email dispatched" but the email had failed.
+    await pool.execute(
+      'INSERT INTO send_logs (scheduled_email_id, mailbox_id, status, message) VALUES (?, ?, ?, ?)',
+      [row.id, row.mailbox_id, 'sent', 'Email dispatched'],
+    );
     await pool.execute(
       "UPDATE scheduled_emails SET status='sent', sent_at=NOW() WHERE id = ?",
       [row.id],

@@ -1,21 +1,37 @@
 {
-  "name": "sequencer-takehome",
-  "private": true,
+  "name": "backend",
   "version": "0.1.0",
-  "workspaces": [
-    "backend",
-    "frontend"
-  ],
+  "private": true,
+  "type": "commonjs",
   "scripts": {
-    "dev": "npm-run-all --parallel dev:backend dev:frontend",
-    "dev:backend": "npm --workspace backend run dev",
-    "dev:frontend": "npm --workspace frontend run dev",
-    "worker": "npm --workspace backend run worker",
-    "setup:db": "npm --workspace backend run setup:db",
-    "build": "npm --workspace backend run build && npm --workspace frontend run build",
-    "typecheck": "npm --workspace backend run typecheck && npm --workspace frontend run typecheck"
+    "dev": "tsx watch src/index.ts",
+    "worker": "tsx watch src/worker.ts",
+    "build": "tsc -p .",
+    "start": "node dist/index.js",
+    "start:worker": "node dist/worker.js",
+    "setup:db": "tsx scripts/setup-db.ts",
+    "typecheck": "tsc -p . --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "bcrypt": "^5.1.1",
+    "bullmq": "^5.12.0",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.5",
+    "express": "^4.19.2",
+    "ioredis": "^5.4.1",
+    "jsonwebtoken": "^9.0.2",
+    "mysql2": "^3.11.0",
+    "zod": "^3.23.8"
   },
   "devDependencies": {
-    "npm-run-all": "^4.1.5"
+    "@types/bcrypt": "^5.0.2",
+    "@types/cors": "^2.8.17",
+    "@types/express": "^4.17.21",
+    "@types/jsonwebtoken": "^9.0.6",
+    "@types/node": "^20.14.0",
+    "tsx": "^4.16.0",
+    "typescript": "^5.5.0",
+    "vitest": "^1.6.0"
   }
 }

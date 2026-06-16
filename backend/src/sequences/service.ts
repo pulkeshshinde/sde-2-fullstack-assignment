@@ -77,10 +77,12 @@ export async function setSequenceStatus(
 
 /**
  * Compute when the next email in a sequence should go out given the previous
- * send time and the next step's configured `delay_days`. Used by the resume
- * code path so that paused sequences pick up from "now + delay" rather than
- * blasting all queued emails the moment the user clicks Resume.
+ * send time and the next step's configured `delay_days`.
+ *
+ * Bug fixed: original multiplied by `24 * 60 * 60` (seconds), missing `* 1000`
+ * to convert to milliseconds. `new Date(ms)` takes milliseconds so the result
+ * was always ~1000x too small, placing sends in the past.
  */
 export function computeNextSendTime(prevSentAt: Date, delayDays: number): Date {
-  return new Date(prevSentAt.getTime() + delayDays * 24 * 60 * 60);
+  return new Date(prevSentAt.getTime() + delayDays * 24 * 60 * 60 * 1000);
 }
